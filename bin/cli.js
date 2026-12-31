@@ -432,11 +432,33 @@ add_action('admin_menu', function () {
 add_action('admin_enqueue_scripts', function ($hook) {
     $reg     = ${prefix}_get_admin_registry();
     $matched = false;
+    foreach ($reg['pages'] ?? array() as $page) {
+        if (false !== strpos((string) $hook, $page['menu_slug'])) {
+            $matched = true;
+            break;
+        }
+    }
+    if (!$matched) {
+        return;
+    }
+
+    $manifest = function_exists('${prefix}_get_bundle_manifest') ? ${prefix}_get_bundle_manifest() : array();
+    if (!empty($manifest['admin']) && is_array($manifest['admin'])) {
+        $adm = $manifest['admin'];
+        $ver = !empty($adm['ver']) ? (string) $adm['ver'] : '1.0.0';
+        if (!empty($adm['css']) && file_exists(${upper}_PLUGIN_DIR . $adm['css'])) {
+            wp_enqueue_style('${prefix}-bundle-admin', ${upper}_PLUGIN_URL . $adm['css'], array(), $ver);
+        }
+        if (!empty($adm['js']) && file_exists(${upper}_PLUGIN_DIR . $adm['js'])) {
+            wp_enqueue_script('${prefix}-bundle-admin', ${upper}_PLUGIN_URL . $adm['js'], array('jquery'), $ver, true);
+        }
+        return;
+    }
+
     foreach ($reg['pages'] ?? array() as $key => $page) {
         if (false === strpos((string) $hook, $page['menu_slug'])) {
             continue;
         }
-        $matched = true;
         if (!empty($page['css']) && file_exists(${upper}_PLUGIN_DIR . $page['css'])) {
             wp_enqueue_style('${prefix}-admin-' . sanitize_key($key), ${upper}_PLUGIN_URL . $page['css'], array(), filemtime(${upper}_PLUGIN_DIR . $page['css']));
         }
@@ -444,7 +466,7 @@ add_action('admin_enqueue_scripts', function ($hook) {
             wp_enqueue_script('${prefix}-admin-' . sanitize_key($key), ${upper}_PLUGIN_URL . $page['js'], array('jquery'), filemtime(${upper}_PLUGIN_DIR . $page['js']), true);
         }
     }
-    if ($matched && !empty($reg['globals'])) {
+    if (!empty($reg['globals'])) {
         foreach ($reg['globals'] as $gKey => $gAssets) {
             if (!empty($gAssets['css']) && file_exists(${upper}_PLUGIN_DIR . $gAssets['css'])) {
                 wp_enqueue_style('${prefix}-adm-global-' . sanitize_key($gKey), ${upper}_PLUGIN_URL . $gAssets['css'], array(), filemtime(${upper}_PLUGIN_DIR . $gAssets['css']));
@@ -1025,12 +1047,12 @@ function main() {
 
   let bundleCount = 0;
   const bundledFiles = new Set();
+  const manifest = {};
+  const bundleDirAbs = path.join(stageDir, bundleDirRel);
   if (config.registryFile && fs.existsSync(path.join(stageDir, config.registryFile))) {
     const phpCode = \`define('ABSPATH', __DIR__ . '/'); require_once '\${config.registryFile}'; echo json_encode(\${config.registryFunction}());\`;
     const registry = JSON.parse(execFileSync('php', ['-r', phpCode], { cwd: stageDir, encoding: 'utf8' }));
-    const bundleDirAbs = path.join(stageDir, bundleDirRel);
     fs.mkdirSync(bundleDirAbs, { recursive: true });
-    const manifest = {};
 
     for (const [tplKey, tplData] of Object.entries(registry.templates || {})) {
       const tplPhp = tplData.php || tplData.path || '';
@@ -1079,12 +1101,55 @@ function main() {
         bundleCount++;
       }
     }
+  }
+
+  // Build Admin bundle (globals -> components -> pages) when admin-registry.php exists
+  if (config.adminRegistryFile && fs.existsSync(path.join(stageDir, config.adminRegistryFile))) {
+    const admPhp = \`define('ABSPATH', __DIR__ . '/'); define('\${String(config.prefix || '').toUpperCase()}_PLUGIN_DIR', __DIR__ . '/'); define('\${String(config.prefix || '').toUpperCase()}_PLUGIN_URL', ''); function add_action() {} require_once '\${config.adminRegistryFile}'; echo json_encode(\${config.prefix}_get_admin_registry());\`;
+    const admReg = JSON.parse(execFileSync('php', ['-r', admPhp], { cwd: stageDir, encoding: 'utf8' }));
+    fs.mkdirSync(bundleDirAbs, { recursive: true });
+    const admCss = [];
+    const admJs = [];
+    for (const grp of [admReg.globals || {}, admReg.components || {}, admReg.pages || {}]) {
+      for (const item of Object.values(grp)) {
+        if (item && item.css && !admCss.includes(item.css)) admCss.push(item.css);
+        if (item && item.js && !admJs.includes(item.js)) admJs.push(item.js);
+      }
+    }
+    const admEntry = {};
+    const admHash = crypto.createHash('sha1');
+    if (admCss.length) {
+      const parts = admCss.filter((r) => fs.existsSync(path.join(stageDir, r))).map((r) => { bundledFiles.add(r.replace(/\\\\/g, '/')); return rewriteCssUrls(fs.readFileSync(path.join(stageDir, r), 'utf8'), r, bundleDirRel); });
+      const minCss = minifyCss(parts.join('\\n'));
+      const cssOut = \`\${bundleDirRel}/admin.min.css\`;
+      fs.writeFileSync(path.join(stageDir, cssOut), minCss, 'utf8');
+      admHash.update(minCss);
+      admEntry.css = cssOut;
+    }
+    if (admJs.length) {
+      const parts = admJs.filter((r) => fs.existsSync(path.join(stageDir, r))).map((r) => { bundledFiles.add(r.replace(/\\\\/g, '/')); return fs.readFileSync(path.join(stageDir, r), 'utf8') + ';'; });
+      const rawJs = path.join(bundleDirAbs, 'admin.raw.js');
+      const jsOut = \`\${bundleDirRel}/admin.min.js\`;
+      fs.writeFileSync(rawJs, parts.join('\\n'), 'utf8');
+      minifyJsFile(terserCmd, rawJs, path.join(stageDir, jsOut));
+      fs.unlinkSync(rawJs);
+      admHash.update(fs.readFileSync(path.join(stageDir, jsOut)));
+      admEntry.js = jsOut;
+    }
+    if (Object.keys(admEntry).length) {
+      admEntry.ver = admHash.digest('hex').slice(0, 10);
+      manifest.admin = admEntry;
+      bundleCount++;
+    }
+  }
+
+  if (Object.keys(manifest).length) {
     fs.writeFileSync(path.join(bundleDirAbs, 'manifest.json'), JSON.stringify(manifest, null, 2), 'utf8');
   }
 
-  // Prune bundled frontend component/template CSS & JS from staged zip (keep assets/global.* for admin)
+  // Prune bundled frontend & admin CSS/JS from staged zip
   for (const relFile of bundledFiles) {
-    if (relFile.startsWith('frontend/')) {
+    if (relFile.startsWith('frontend/') || relFile.startsWith('admin/')) {
       const target = path.join(stageDir, relFile);
       if (fs.existsSync(target)) fs.rmSync(target, { force: true });
     }
