@@ -1061,6 +1061,22 @@ function main() {
     }
   }
 
+  // Sync version from plugin.config.json into staged index.php
+  const stagedIndex = path.join(stageDir, 'index.php');
+  if (config.version && fs.existsSync(stagedIndex)) {
+    let idxContent = fs.readFileSync(stagedIndex, 'utf8');
+    const upperPrefix = String(config.prefix || '').toUpperCase();
+    idxContent = idxContent.replace(/^(\\s*\\*\\s*Version:\\s*).*$/m, \`$1\${config.version}\`);
+    if (upperPrefix) {
+      idxContent = idxContent.replace(
+        new RegExp(\`(define\\\\s*\\\\(\\\\s*['"]\${upperPrefix}_VERSION['"]\\\\s*,\\\\s*['"])[^'"]*(['"]\\\\s*\\\\))\`),
+        \`$1\${config.version}$2\`
+      );
+    }
+    fs.writeFileSync(stagedIndex, idxContent, 'utf8');
+    execFileSync('php', ['-l', stagedIndex], { stdio: 'pipe' });
+  }
+
   // Inject security index.php into every staged directory for the production zip
   const silencePhp = "<?php\\n// Silence is golden.\\n";
   (function injectSilence(dir) {
