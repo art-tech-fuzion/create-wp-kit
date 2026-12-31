@@ -606,11 +606,51 @@ function ${prefix}_active_bundle_handle($set_handle = null)
     return $active;
 }
 
+function ${prefix}_pending_localized_assets($entry = null)
+{
+    static $queue = array();
+    if (null !== $entry) {
+        $queue[] = $entry;
+        return $queue;
+    }
+    $pending = $queue;
+    $queue   = array();
+    return $pending;
+}
+
 function ${prefix}_localize_asset($default_handle, $object_name, $data)
 {
     $bundle_handle = ${prefix}_active_bundle_handle();
-    return wp_localize_script('' !== $bundle_handle ? $bundle_handle : $default_handle, $object_name, $data);
+    $target_handle = '' !== $bundle_handle ? $bundle_handle : $default_handle;
+
+    if (wp_script_is($target_handle, 'registered')) {
+        return wp_localize_script($target_handle, $object_name, $data);
+    }
+
+    ${prefix}_pending_localized_assets(array(
+        'default_handle' => $default_handle,
+        'object_name'    => $object_name,
+        'data'           => $data,
+    ));
+
+    return true;
 }
+
+function ${prefix}_flush_localized_assets()
+{
+    $pending = ${prefix}_pending_localized_assets();
+    if (empty($pending)) {
+        return;
+    }
+    $bundle_handle = ${prefix}_active_bundle_handle();
+    foreach ($pending as $item) {
+        $target_handle = '' !== $bundle_handle ? $bundle_handle : $item['default_handle'];
+        if (wp_script_is($target_handle, 'registered')) {
+            wp_localize_script($target_handle, $item['object_name'], $item['data']);
+        }
+    }
+}
+add_action('wp_enqueue_scripts', '${prefix}_flush_localized_assets', 998);
 
 function ${prefix}_should_load_global($assets)
 {
