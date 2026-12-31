@@ -1,4 +1,4 @@
-# create-wp-kit - V1.2.0
+# create-wp-kit - V1.3.0
 
 > **A React / Next.js-style modular WordPress plugin generator and Node.js production bundler.**  
 > Write clean, component-based `.php`, `.css`, and `.js` files in development — ship per-page `1 CSS + 1 JS` bundles, `manifest.json`, and comment-stripped PHP in production.
@@ -16,8 +16,9 @@
 | **JS Compression** | Manual or unminified | AST-safe **`terser`** minification (`defer`) |
 | **CSS `url(...)` Paths** | Breaks when bundled into another folder | **Auto-rewritten** relative to bundle output |
 | **PHP Output** | Raw comments shipped or broken | **Comments stripped** (`index.php` untouched) |
+| **Version Sync** | Manual edits in multiple files | `plugin.config.json` `"version"` auto-syncs to `index.php` |
 | **Plugin Modes** | One-size-fits-all | **Frontend Only**, **Admin Only**, or **Both** |
-| **Security** | Often forgotten | `ABSPATH` guards + `index.php` in every folder |
+| **Security** | Often forgotten | `ABSPATH` guards + `index.php` in every zipped folder |
 
 ---
 
@@ -33,15 +34,11 @@
 
 ### 1. Create a New Modular Plugin
 
-Run directly from GitHub anywhere on your machine:
-
 ```bash
 npx github:art-tech-fuzion/create-wp-kit
 ```
 
 ### 2. Add Admin Module Later (to a Frontend-Only Plugin)
-
-If you started with **Frontend Only** and later need an **Admin Dashboard**, run:
 
 ```bash
 npx github:art-tech-fuzion/create-wp-kit --add-admin ./mystore-ecom
@@ -50,15 +47,13 @@ npx github:art-tech-fuzion/create-wp-kit --add-admin ./mystore-ecom
 
 ### 3. Build Production `.zip`
 
-Inside the generated plugin folder (for example `mystore-ecom`):
-
 ```bash
 cd mystore-ecom
 npm install
 npm run build
 ```
 
-This creates `mystore-ecom.zip` ready to upload in **WordPress Admin → Plugins → Add New → Upload Plugin**.
+This generates `mystore-ecom.zip` ready to upload in **WordPress Admin → Plugins → Add New → Upload Plugin**.
 
 ---
 
@@ -73,7 +68,7 @@ flowchart LR
     B -->|"Run: npm run build"| D["build.js reads plugin.config.json & registry.php"]
     D --> E["Resolves recursive import() tree per template"]
     E --> F["Merges & minifies 1 CSS + 1 JS per page"]
-    E --> G["Rewrites CSS url() paths & strips PHP comments"]
+    E --> G["Prunes bundled frontend CSS/JS & syncs version"]
     F --> H["Generates assets/bundles/manifest.json + .zip"]
     H --> I["Live Site: loader.php serves 1 CSS + 1 JS with defer"]
 ```
@@ -116,7 +111,7 @@ When running `npx github:art-tech-fuzion/create-wp-kit`, the CLI asks:
 ```text
 mystore-ecom/
 ├── package.json              # Scripts ("build": "node build.js") & terser devDependency
-├── plugin.config.json        # Plugin metadata, bundleDir & zip exclude rules
+├── plugin.config.json        # Plugin metadata, version, bundleDir & zip exclude rules
 ├── build.js                  # Node.js bundler, PHP comment stripper & zip builder
 ├── .gitignore                # Ignores node_modules/, *.zip, assets/bundles/
 ├── README.md                 # Project quick-reference
@@ -141,6 +136,8 @@ mystore-ecom/
     └── components/card/      # Sample admin component (.php, .css, .js)
 ```
 
+> During `npm run build`, `build.js` automatically injects a security `index.php` (`// Silence is golden.`) into every folder inside the production `.zip` and removes redundant bundled `frontend/` `.css`/`.js` source files.
+
 ---
 
 ## Every File & Folder Explained (A to Z)
@@ -149,8 +146,8 @@ mystore-ecom/
 |---|---|
 | **`index.php`** | WordPress plugin header, constants (`MYSTORE_PLUGIN_DIR`, `MYSTORE_PLUGIN_URL`), optional activation/deactivation hooks, and loads `includes/` + `frontend-main.php` / `admin-main.php`. |
 | **`package.json`** | Holds `"build": "node build.js"` and `terser` devDependency. Run `npm install` once. |
-| **`plugin.config.json`** | Build settings: plugin slug, prefix, `bundleDir`, `outputZip`, and `excludeDirs` / `excludeFiles`. |
-| **`build.js`** | Production bundler: reads `registry.php`, merges & minifies per-template `1 CSS + 1 JS`, rewrites CSS `url(...)`, generates `manifest.json`, strips PHP comments, injects security `index.php`, and creates `.zip`. |
+| **`plugin.config.json`** | Build settings: plugin slug, prefix, `version` (auto-synced to `index.php` on build), `bundleDir`, `outputZip`, and `excludeDirs` / `excludeFiles`. |
+| **`build.js`** | Production bundler: reads `registry.php`, merges & minifies per-template `1 CSS + 1 JS`, prunes bundled `frontend/` CSS/JS, generates `manifest.json`, syncs version, strips PHP comments, injects security `index.php`, and creates `.zip`. |
 | **`includes/loader.php`** | Framework engine: `mystore_import()`, template dropdown registration, and automatic Dev vs Production (`manifest.json`) switching. **No edits needed.** |
 | **`includes/registry.php`** | Frontend map with 3 sections: `'templates'` (pages), `'globals'` (global CSS/JS & conditional libs), `'items'` (helpers & UI components). |
 | **`includes/admin-registry.php`** | Admin map with 3 sections: `'pages'` (WP menu pages), `'globals'`, and `'components'` (`mystore_admin_import()`). |
@@ -161,8 +158,6 @@ mystore-ecom/
 | **`frontend/templates/` & `components/`** | Modular frontend pages and reusable UI components (`.php`, `.css`, `.js`). |
 | **`admin/admin-main.php`** | Global admin WordPress hooks, notices, or settings registration. |
 | **`admin/templates/` & `components/`** | Admin dashboard pages and reusable admin UI components (`.php`, `.css`, `.js`). |
-
-> During `npm run build`, `build.js` automatically injects a security `index.php` (`// Silence is golden.`) into every folder inside the production `.zip` to prevent directory browsing.
 
 ---
 
@@ -201,11 +196,6 @@ In `includes/registry.php` under `'globals'`, set `'bundle' => false` so it stay
       'nonce' => wp_create_nonce('mystore_hero'),
   ));
   ```
-
-### 4. Configure What Stays Out of Production `.zip`
-Edit `plugin.config.json`:
-- `excludeDirs`: Folders skipped during `npm run build` (e.g. `.git`, `node_modules`, `uploads`).
-- `excludeFiles`: Dev files skipped during `npm run build` (e.g. `package.json`, `build.js`, `plugin.config.json`).
 
 ---
 

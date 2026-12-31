@@ -5,7 +5,7 @@
  * - Zero Python required; runs directly via `npx github:art-tech-fuzion/create-wp-kit`
  * - Supports Frontend Only, Admin Only, Both, and `--add-admin <plugin_dir>`
  * - Generates Node.js `build.js` + `package.json` (`npm run build`), `plugin.config.json`,
- *   `loader.php`, `registry.php`, optional `routing.php`, and security `index.php` files.
+ *   `loader.php`, `registry.php`, `admin-registry.php`, optional `routing.php`.
  */
 
 'use strict';
@@ -462,14 +462,14 @@ function tplLoader(prefix, hasFrontend, hasRouting) {
   const upper = prefix.toUpperCase();
   const routeCheck = hasRouting
     ? `
-        if ('' === $bundle_key && function_exists('${prefix}_get_active_route_keys')) {
-            foreach (${prefix}_get_active_route_keys() as $route_key) {
-                if (isset($manifest[$route_key])) {
-                    $bundle_key = $route_key;
-                    break;
-                }
+    if ('' === $bundle_key && function_exists('${prefix}_get_active_route_keys')) {
+        foreach (${prefix}_get_active_route_keys() as $route_key) {
+            if (isset($manifest[$route_key])) {
+                $bundle_key = $route_key;
+                break;
             }
-        }`
+        }
+    }`
     : '';
 
   const frontendBlock = hasFrontend
@@ -527,11 +527,52 @@ function ${prefix}_get_bundle_manifest()
     return $manifest;
 }
 
+function ${prefix}_resolve_active_bundle_key()
+{
+    static $resolved = null;
+    if (null !== $resolved) {
+        return $resolved;
+    }
+    $manifest = ${prefix}_get_bundle_manifest();
+    if (empty($manifest)) {
+        $resolved = '';
+        return $resolved;
+    }
+    $registry   = function_exists('${prefix}_get_registry') ? ${prefix}_get_registry() : array();
+    $bundle_key = '';
+    $page_id    = get_queried_object_id();
+    if ($page_id && !empty($registry['templates'])) {
+        $current_template = get_post_meta($page_id, '_wp_page_template', true);
+        foreach ($registry['templates'] as $t_key => $t_data) {
+            if (!empty($t_data['php']) && $current_template === $t_data['php'] && isset($manifest[$t_key])) {
+                $bundle_key = $t_key;
+                break;
+            }
+        }
+    }${routeCheck}
+    $resolved = $bundle_key;
+    return $resolved;
+}
+
+function ${prefix}_is_bundle_mode()
+{
+    return '' !== ${prefix}_resolve_active_bundle_key();
+}
+
 function ${prefix}_active_bundle_handle($set_handle = null)
 {
     static $active = '';
     if (null !== $set_handle) {
         $active = (string) $set_handle;
+    }
+    if ('' === $active) {
+        $bundle_key = ${prefix}_resolve_active_bundle_key();
+        if ('' !== $bundle_key) {
+            $manifest = ${prefix}_get_bundle_manifest();
+            if (!empty($manifest[$bundle_key]['js'])) {
+                return '${prefix}-bundle-' . sanitize_key($bundle_key);
+            }
+        }
     }
     return $active;
 }
@@ -604,26 +645,12 @@ function ${prefix}_enqueue_plugin_assets()
     if (!function_exists('${prefix}_get_registry')) {
         return;
     }
-    $registry = ${prefix}_get_registry();
-    $manifest = ${prefix}_get_bundle_manifest();
-
-    if (!empty($manifest)) {
-        $bundle_key = '';
-        $page_id    = get_queried_object_id();
-        if ($page_id && !empty($registry['templates'])) {
-            $current_template = get_post_meta($page_id, '_wp_page_template', true);
-            foreach ($registry['templates'] as $t_key => $t_data) {
-                if (!empty($t_data['php']) && $current_template === $t_data['php']) {
-                    $bundle_key = $t_key;
-                    break;
-                }
-            }
-        }${routeCheck}
-        if ('' !== $bundle_key && ${prefix}_enqueue_template_bundle($bundle_key)) {
-            return;
-        }
+    $bundle_key = ${prefix}_resolve_active_bundle_key();
+    if ('' !== $bundle_key && ${prefix}_enqueue_template_bundle($bundle_key)) {
+        return;
     }
 
+    $registry = ${prefix}_get_registry();
     if (!empty($registry['globals'])) {
         $standalone_deps = array();
         foreach ($registry['globals'] as $group_key => $assets) {
@@ -655,7 +682,7 @@ add_action('wp_enqueue_scripts', '${prefix}_enqueue_plugin_assets');
 
 function ${prefix}_enqueue_imported_item($key, $items, &$visited)
 {
-    if (isset($visited[$key]) || !isset($items[$key]) || '' !== ${prefix}_active_bundle_handle()) {
+    if (isset($visited[$key]) || !isset($items[$key]) || ${prefix}_is_bundle_mode()) {
         return;
     }
     $visited[$key] = true;
@@ -768,7 +795,7 @@ add_filter('template_include', function ($template) {
 }, 99);
 
 add_action('wp_enqueue_scripts', function () {
-    if (function_exists('${prefix}_active_bundle_handle') && '' !== ${prefix}_active_bundle_handle()) {
+    if (function_exists('${prefix}_is_bundle_mode') && ${prefix}_is_bundle_mode()) {
         return;
     }
     $keys     = ${prefix}_get_active_route_keys();
@@ -799,8 +826,8 @@ Built with **create-wp-kit** (Modular WordPress Architecture + Node.js Bundler).
 |---|---|
 | \`index.php\` | WordPress plugin header, constants, optional activation hooks, and core \`require_once\` calls. |
 | \`package.json\` | Defines \`npm run build\` and \`terser\` devDependency. |
-| \`plugin.config.json\` | Configures plugin slug, prefix, registry path, \`bundleDir\`, and zip \`excludeDirs\`/\`excludeFiles\`. |
-| \`build.js\` | Production bundler: merges & minifies per-page \`1 CSS + 1 JS\`, generates \`manifest.json\`, strips PHP comments, injects security \`index.php\`, and builds \`${slug}.zip\`. |
+| \`plugin.config.json\` | Configures plugin slug, prefix, \`version\`, registry path, \`bundleDir\`, and zip \`excludeDirs\`/\`excludeFiles\`. |
+| \`build.js\` | Production bundler: merges & minifies per-page \`1 CSS + 1 JS\`, prunes bundled \`frontend/\` CSS/JS, generates \`manifest.json\`, syncs version, strips PHP comments, injects security \`index.php\`, and builds \`${slug}.zip\`. |
 | \`includes/loader.php\` | Core engine: \`${prefix}_import()\`, template loader, and Dev vs Production \`manifest.json\` switcher. |
 | \`includes/registry.php\` | Frontend map: \`templates\` (pages), \`globals\` (global CSS/JS & conditional libs), \`items\` (helpers & UI components). |
 | \`includes/admin-registry.php\` | Admin map: \`pages\` (WP menu pages), \`globals\`, and \`components\` (\`${prefix}_admin_import()\`). |
@@ -987,6 +1014,7 @@ function main() {
   }
 
   let bundleCount = 0;
+  const bundledFiles = new Set();
   if (config.registryFile && fs.existsSync(path.join(stageDir, config.registryFile))) {
     const phpCode = \`define('ABSPATH', __DIR__ . '/'); require_once '\${config.registryFile}'; echo json_encode(\${config.registryFunction}());\`;
     const registry = JSON.parse(execFileSync('php', ['-r', phpCode], { cwd: stageDir, encoding: 'utf8' }));
@@ -1018,7 +1046,7 @@ function main() {
       const entry = {};
       const hash = crypto.createHash('sha1');
       if (cssFiles.length) {
-        const parts = cssFiles.filter((r) => fs.existsSync(path.join(stageDir, r))).map((r) => rewriteCssUrls(fs.readFileSync(path.join(stageDir, r), 'utf8'), r, bundleDirRel));
+        const parts = cssFiles.filter((r) => fs.existsSync(path.join(stageDir, r))).map((r) => { bundledFiles.add(r.replace(/\\\\/g, '/')); return rewriteCssUrls(fs.readFileSync(path.join(stageDir, r), 'utf8'), r, bundleDirRel); });
         const minCss = minifyCss(parts.join('\\n'));
         const cssOut = \`\${bundleDirRel}/\${tplKey}.min.css\`;
         fs.writeFileSync(path.join(stageDir, cssOut), minCss, 'utf8');
@@ -1026,7 +1054,7 @@ function main() {
         entry.css = cssOut;
       }
       if (jsFiles.length) {
-        const parts = jsFiles.filter((r) => fs.existsSync(path.join(stageDir, r))).map((r) => fs.readFileSync(path.join(stageDir, r), 'utf8') + ';');
+        const parts = jsFiles.filter((r) => fs.existsSync(path.join(stageDir, r))).map((r) => { bundledFiles.add(r.replace(/\\\\/g, '/')); return fs.readFileSync(path.join(stageDir, r), 'utf8') + ';'; });
         const rawJs = path.join(bundleDirAbs, \`\${tplKey}.raw.js\`);
         const jsOut = \`\${bundleDirRel}/\${tplKey}.min.js\`;
         fs.writeFileSync(rawJs, parts.join('\\n'), 'utf8');
@@ -1042,6 +1070,14 @@ function main() {
       }
     }
     fs.writeFileSync(path.join(bundleDirAbs, 'manifest.json'), JSON.stringify(manifest, null, 2), 'utf8');
+  }
+
+  // Prune bundled frontend component/template CSS & JS from staged zip (keep assets/global.* for admin)
+  for (const relFile of bundledFiles) {
+    if (relFile.startsWith('frontend/')) {
+      const target = path.join(stageDir, relFile);
+      if (fs.existsSync(target)) fs.rmSync(target, { force: true });
+    }
   }
 
   let phpCount = 0; let cssCount = 0; let jsCount = 0;
