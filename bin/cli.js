@@ -159,6 +159,8 @@ function tplRootIndex(name, slug, prefix, version, author, hasFrontend, hasAdmin
   if (hasAdmin) reqs.push(`require_once ${upper}_PLUGIN_DIR . 'includes/admin-registry.php';`);
   reqs.push(`require_once ${upper}_PLUGIN_DIR . 'includes/loader.php';`);
   if (hasRouting) reqs.push(`require_once ${upper}_PLUGIN_DIR . 'includes/routing.php';`);
+  if (hasFrontend) reqs.push(`require_once ${upper}_PLUGIN_DIR . 'frontend/frontend-main.php';`);
+  if (hasAdmin) reqs.push(`require_once ${upper}_PLUGIN_DIR . 'admin/admin-main.php';`);
 
   return `<?php
 /**
@@ -231,8 +233,11 @@ function tplRegistry(prefix) {
   return `<?php
 
 /**
- * Frontend Registry Book
- * Register all frontend templates, global assets/libraries, and modular components.
+ * ============================================================================
+ * FRONTEND REGISTRY BOOK
+ * ============================================================================
+ * Central map of all frontend templates, global assets, helpers, and components.
+ * Both Dev Mode (loader.php) and Production Build (build.js) read this file.
  */
 
 if (!defined('ABSPATH')) {
@@ -242,6 +247,19 @@ if (!defined('ABSPATH')) {
 function ${prefix}_get_registry()
 {
     return array(
+        /* ====================================================================
+         * 1. TEMPLATES (Full Pages & WordPress Custom Page Templates)
+         * --------------------------------------------------------------------
+         * WHY: Registers full-page templates in WordPress Page Attributes and
+         *      tells build.js which pages need their own 1 CSS + 1 JS bundle.
+         * HOW TO USE:
+         *   'my-page' => array(
+         *       'label' => 'My Custom Page', // Shows in WP Page Template dropdown
+         *       'php'   => 'frontend/templates/my-page/my-page.php',
+         *       'css'   => 'frontend/templates/my-page/my-page.css',
+         *       'js'    => 'frontend/templates/my-page/my-page.js',
+         *   ),
+         * ==================================================================== */
         'templates' => array(
             'homepage' => array(
                 'label' => 'Custom Homepage',
@@ -250,20 +268,37 @@ function ${prefix}_get_registry()
                 'js'    => 'frontend/templates/homepage/homepage.js',
             ),
         ),
+
+        /* ====================================================================
+         * 2. GLOBALS (Shared Design Tokens, Core JS & Conditional Libraries)
+         * --------------------------------------------------------------------
+         * WHY: Loaded on every frontend page before template/component assets.
+         * OPTIONAL FLAGS FOR EXTERNAL / CONDITIONAL LIBRARIES:
+         *   'bundle'    => false,                // Keep standalone (not merged into page bundle)
+         *   'condition' => 'desktop' | 'mobile' | 'all'
+         * EXAMPLE:
+         *   'smooth-scroll' => array(
+         *       'js'        => 'assets/libs/smooth-scroll.js',
+         *       'bundle'    => false,
+         *       'condition' => 'desktop',
+         *   ),
+         * ==================================================================== */
         'globals' => array(
-            /*
-             * Example Desktop-Only Library:
-             * 'smooth-scroll' => array(
-             *     'js'        => 'assets/libs/smooth-scroll.js',
-             *     'bundle'    => false,
-             *     'condition' => 'desktop',
-             * ),
-             */
             'site_core' => array(
                 'css' => 'assets/global.css',
                 'js'  => 'assets/global.js',
             ),
         ),
+
+        /* ====================================================================
+         * 3. ITEMS (PHP-Only Helpers & Reusable UI / Section Components)
+         * --------------------------------------------------------------------
+         * WHY: Any helper or component registered here can be loaded anywhere
+         *      using: $Comp = ${prefix}_import('registry/key'); $Comp();
+         *      CSS & JS are auto-enqueued (Dev) or auto-bundled (Production).
+         * - PHP-only helper (no 'css'/'js'): included immediately on import.
+         * - UI component (has 'php' + optional 'css'/'js'): returns a render closure.
+         * ==================================================================== */
         'items' => array(
             'common-helper' => array(
                 'php' => 'includes/helpers/common-helper.php',
@@ -284,8 +319,11 @@ function tplAdminRegistry(prefix, name, slug) {
   return `<?php
 
 /**
- * Admin Registry Book
- * Registers WordPress admin menu pages and enqueues page-matched CSS/JS assets.
+ * ============================================================================
+ * ADMIN REGISTRY BOOK
+ * ============================================================================
+ * Central map of WordPress Admin menu pages, shared admin assets, and reusable
+ * admin UI components. Keeps backend code 100% isolated from the frontend.
  */
 
 if (!defined('ABSPATH')) {
@@ -295,21 +333,85 @@ if (!defined('ABSPATH')) {
 function ${prefix}_get_admin_registry()
 {
     return array(
-        'dashboard' => array(
-            'page_title' => '${name}',
-            'menu_title' => '${name}',
-            'capability' => 'manage_options',
-            'menu_slug'  => '${slug}',
-            'php'        => 'admin/templates/dashboard/dashboard.php',
-            'css'        => 'admin/templates/dashboard/dashboard.css',
-            'js'         => 'admin/templates/dashboard/dashboard.js',
+        /* ====================================================================
+         * 1. ADMIN PAGES (Top-Level or Submenu Pages in /wp-admin/)
+         * --------------------------------------------------------------------
+         * WHY: Registers WP admin menu entries and auto-enqueues matching CSS/JS
+         *      ONLY on that specific admin page (zero bloat on other WP screens).
+         * ==================================================================== */
+        'pages' => array(
+            'dashboard' => array(
+                'page_title' => '${name}',
+                'menu_title' => '${name}',
+                'capability' => 'manage_options',
+                'menu_slug'  => '${slug}',
+                'php'        => 'admin/templates/dashboard/dashboard.php',
+                'css'        => 'admin/templates/dashboard/dashboard.css',
+                'js'         => 'admin/templates/dashboard/dashboard.js',
+            ),
+        ),
+
+        /* ====================================================================
+         * 2. ADMIN GLOBALS (Shared Admin CSS/JS loaded on all plugin admin pages)
+         * ==================================================================== */
+        'globals' => array(
+            'admin_core' => array(
+                'css' => 'assets/global.css',
+                'js'  => 'assets/global.js',
+            ),
+        ),
+
+        /* ====================================================================
+         * 3. ADMIN COMPONENTS (Reusable Admin Cards, Modals, Tables, Toasts)
+         * --------------------------------------------------------------------
+         * HOW TO USE:
+         *   $Card = ${prefix}_admin_import('card'); $Card(array('title' => 'Stats'));
+         * ==================================================================== */
+        'components' => array(
+            'card' => array(
+                'php' => 'admin/components/card/card.php',
+                'css' => 'admin/components/card/card.css',
+                'js'  => 'admin/components/card/card.js',
+            ),
         ),
     );
 }
 
+/**
+ * Import and render a reusable Admin component from admin-registry.php.
+ *
+ * @param string $key Component key inside 'components'.
+ * @return callable Renderer closure.
+ */
+function ${prefix}_admin_import($key)
+{
+    static $loaded = array();
+    $reg  = ${prefix}_get_admin_registry();
+    $comp = $reg['components'][$key] ?? array();
+    if (empty($comp)) {
+        return function () {};
+    }
+    if (empty($loaded[$key])) {
+        $loaded[$key] = true;
+        if (!empty($comp['css']) && file_exists(${upper}_PLUGIN_DIR . $comp['css'])) {
+            wp_enqueue_style('${prefix}-adm-comp-' . sanitize_key($key), ${upper}_PLUGIN_URL . $comp['css'], array(), filemtime(${upper}_PLUGIN_DIR . $comp['css']));
+        }
+        if (!empty($comp['js']) && file_exists(${upper}_PLUGIN_DIR . $comp['js'])) {
+            wp_enqueue_script('${prefix}-adm-comp-' . sanitize_key($key), ${upper}_PLUGIN_URL . $comp['js'], array('jquery'), filemtime(${upper}_PLUGIN_DIR . $comp['js']), true);
+        }
+    }
+    $phpPath = !empty($comp['php']) ? ${upper}_PLUGIN_DIR . $comp['php'] : '';
+    if (!$phpPath || !file_exists($phpPath)) {
+        return function () {};
+    }
+    return function ($args = array()) use ($phpPath) {
+        include $phpPath;
+    };
+}
+
 add_action('admin_menu', function () {
-    $pages = ${prefix}_get_admin_registry();
-    foreach ($pages as $key => $page) {
+    $reg = ${prefix}_get_admin_registry();
+    foreach ($reg['pages'] ?? array() as $page) {
         add_menu_page(
             $page['page_title'],
             $page['menu_title'],
@@ -328,27 +430,28 @@ add_action('admin_menu', function () {
 });
 
 add_action('admin_enqueue_scripts', function ($hook) {
-    $pages = ${prefix}_get_admin_registry();
-    foreach ($pages as $key => $page) {
+    $reg     = ${prefix}_get_admin_registry();
+    $matched = false;
+    foreach ($reg['pages'] ?? array() as $key => $page) {
         if (false === strpos((string) $hook, $page['menu_slug'])) {
             continue;
         }
+        $matched = true;
         if (!empty($page['css']) && file_exists(${upper}_PLUGIN_DIR . $page['css'])) {
-            wp_enqueue_style(
-                '${prefix}-admin-' . sanitize_key($key),
-                ${upper}_PLUGIN_URL . $page['css'],
-                array(),
-                filemtime(${upper}_PLUGIN_DIR . $page['css'])
-            );
+            wp_enqueue_style('${prefix}-admin-' . sanitize_key($key), ${upper}_PLUGIN_URL . $page['css'], array(), filemtime(${upper}_PLUGIN_DIR . $page['css']));
         }
         if (!empty($page['js']) && file_exists(${upper}_PLUGIN_DIR . $page['js'])) {
-            wp_enqueue_script(
-                '${prefix}-admin-' . sanitize_key($key),
-                ${upper}_PLUGIN_URL . $page['js'],
-                array('jquery'),
-                filemtime(${upper}_PLUGIN_DIR . $page['js']),
-                true
-            );
+            wp_enqueue_script('${prefix}-admin-' . sanitize_key($key), ${upper}_PLUGIN_URL . $page['js'], array('jquery'), filemtime(${upper}_PLUGIN_DIR . $page['js']), true);
+        }
+    }
+    if ($matched && !empty($reg['globals'])) {
+        foreach ($reg['globals'] as $gKey => $gAssets) {
+            if (!empty($gAssets['css']) && file_exists(${upper}_PLUGIN_DIR . $gAssets['css'])) {
+                wp_enqueue_style('${prefix}-adm-global-' . sanitize_key($gKey), ${upper}_PLUGIN_URL . $gAssets['css'], array(), filemtime(${upper}_PLUGIN_DIR . $gAssets['css']));
+            }
+            if (!empty($gAssets['js']) && file_exists(${upper}_PLUGIN_DIR . $gAssets['js'])) {
+                wp_enqueue_script('${prefix}-adm-global-' . sanitize_key($gKey), ${upper}_PLUGIN_URL . $gAssets['js'], array(), filemtime(${upper}_PLUGIN_DIR . $gAssets['js']), true);
+            }
         }
     }
 });
@@ -686,12 +789,40 @@ add_action('wp_enqueue_scripts', function () {
 function tplReadme(name, slug, prefix) {
   return `# ${name} (\`${slug}\`)
 
+Built with **create-wp-kit** (Modular WordPress Architecture + Node.js Bundler).
+
+---
+
+## Folder & File Guide (A to Z)
+
+| File / Folder | Purpose |
+|---|---|
+| \`index.php\` | WordPress plugin header, constants, optional activation hooks, and core \`require_once\` calls. |
+| \`package.json\` | Defines \`npm run build\` and \`terser\` devDependency. |
+| \`plugin.config.json\` | Configures plugin slug, prefix, registry path, \`bundleDir\`, and zip \`excludeDirs\`/\`excludeFiles\`. |
+| \`build.js\` | Production bundler: merges & minifies per-page \`1 CSS + 1 JS\`, generates \`manifest.json\`, strips PHP comments, injects security \`index.php\`, and builds \`${slug}.zip\`. |
+| \`includes/loader.php\` | Core engine: \`${prefix}_import()\`, template loader, and Dev vs Production \`manifest.json\` switcher. |
+| \`includes/registry.php\` | Frontend map: \`templates\` (pages), \`globals\` (global CSS/JS & conditional libs), \`items\` (helpers & UI components). |
+| \`includes/admin-registry.php\` | Admin map: \`pages\` (WP menu pages), \`globals\`, and \`components\` (\`${prefix}_admin_import()\`). |
+| \`includes/routing.php\` | Optional custom URL rewrite rules and route-to-template mapping. |
+| \`includes/helpers/common-helper.php\` | Shared PHP helpers and \`WP_DEBUG\`-aware error logger (\`${prefix}_report_error()\`). |
+| \`assets/global.css\` & \`global.js\` | Design tokens (\`:root\`), base CSS reset, layout container (\`.${prefix}-inner\`), and global JS. |
+| \`frontend/frontend-main.php\` | Frontend bootstrap file for global hooks, shortcodes, or storefront filters. |
+| \`frontend/templates/\` | Full frontend page templates (each with \`.php\`, \`.css\`, \`.js\`). |
+| \`frontend/components/\` | Reusable frontend components imported via \`${prefix}_import('registry/key')\`. |
+| \`admin/admin-main.php\` | Admin bootstrap file for global admin hooks, settings registration, or notices. |
+| \`admin/templates/\` | Admin dashboard/settings pages. |
+| \`admin/components/\` | Reusable admin UI components imported via \`${prefix}_admin_import('key')\`. |
+
+---
+
 ## 5 Architecture Rules
-1. **Component Imports:** Always load components via \`${prefix}_import('registry/component-key')\`.
-2. **Registry Entries:** Register all templates, components, and global libraries in \`includes/registry.php\` (or \`includes/admin-registry.php\`).
-3. **Conditional Libraries:** Add \`'bundle' => false, 'condition' => 'desktop'\` in \`registry.php['globals']\` for standalone desktop/mobile libraries.
-4. **Dynamic Data:** Use \`window.${prefix}Config\` for global URLs/settings and HTML \`data-*\` attributes (or \`${prefix}_localize_asset()\`) for per-component data.
-5. **Production Build:** Run \`npm install && npm run build\` to generate per-template \`1 CSS + 1 JS\` bundles, \`manifest.json\`, comment-stripped PHP, and \`${slug}.zip\`.
+
+1. **Component Imports:** Always load frontend components via \`${prefix}_import('registry/component-key')\` and admin components via \`${prefix}_admin_import('component-key')\`.
+2. **Registry Entries:** Register all templates, components, helpers, and global libraries in \`includes/registry.php\` or \`includes/admin-registry.php\`.
+3. **Conditional Libraries:** Add \`'bundle' => false, 'condition' => 'desktop' | 'mobile' | 'all'\` in \`registry.php['globals']\` for standalone libraries.
+4. **Dynamic PHP Data:** Use \`window.${prefix}Config\` for global URLs/settings and HTML \`data-*\` attributes (or \`${prefix}_localize_asset()\`) for per-component data.
+5. **Production Build:** Run \`npm install && npm run build\` to output \`${slug}.zip\`.
 `;
 }
 
@@ -965,7 +1096,11 @@ function addAdminModule(targetDir) {
   const { prefix, name, slug } = cfg;
   const upper = prefix.toUpperCase();
   writeText(path.join(targetDir, 'includes/admin-registry.php'), tplAdminRegistry(prefix, name, slug));
-  writeText(path.join(targetDir, 'admin/templates/dashboard/dashboard.php'), `<?php if (!defined('ABSPATH')) exit; ?>\n<div class="wrap ${prefix}-admin-wrap"><h1>${name} Dashboard</h1></div>\n`);
+  writeText(path.join(targetDir, 'admin/admin-main.php'), `<?php\nif (!defined('ABSPATH')) {\n    exit;\n}\n// Global admin hooks, notices, or settings registration.\n`);
+  writeText(path.join(targetDir, 'admin/components/card/card.php'), `<?php if (!defined('ABSPATH')) exit; $title = $args['title'] ?? 'Card Title'; $body = $args['body'] ?? ''; ?>\n<div class="${prefix}-adm-card"><h3><?php echo esc_html($title); ?></h3><p><?php echo esc_html($body); ?></p></div>\n`);
+  writeText(path.join(targetDir, 'admin/components/card/card.css'), `.${prefix}-adm-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1.25rem; margin-top: 1rem; }\n`);
+  writeText(path.join(targetDir, 'admin/components/card/card.js'), `(function () { 'use strict'; })();\n`);
+  writeText(path.join(targetDir, 'admin/templates/dashboard/dashboard.php'), `<?php if (!defined('ABSPATH')) exit; $Card = ${prefix}_admin_import('card'); ?>\n<div class="wrap ${prefix}-admin-wrap"><h1>${name} Dashboard</h1><?php $Card(array('title' => 'Overview', 'body' => 'Admin module ready.')); ?></div>\n`);
   writeText(path.join(targetDir, 'admin/templates/dashboard/dashboard.css'), `.${prefix}-admin-wrap { padding: 1.5rem; }\n`);
   writeText(path.join(targetDir, 'admin/templates/dashboard/dashboard.js'), `(function () { 'use strict'; })();\n`);
 
@@ -973,10 +1108,14 @@ function addAdminModule(targetDir) {
   if (fs.existsSync(idxPath)) {
     let idx = fs.readFileSync(idxPath, 'utf8');
     const req = `require_once ${upper}_PLUGIN_DIR . 'includes/admin-registry.php';`;
+    const mainReq = `require_once ${upper}_PLUGIN_DIR . 'admin/admin-main.php';`;
     if (!idx.includes(req)) {
       idx = idx.replace(`require_once ${upper}_PLUGIN_DIR . 'includes/loader.php';`, `${req}\nrequire_once ${upper}_PLUGIN_DIR . 'includes/loader.php';`);
-      fs.writeFileSync(idxPath, idx, 'utf8');
     }
+    if (!idx.includes(mainReq)) {
+      idx = `${idx.trimEnd()}\n${mainReq}\n`;
+    }
+    fs.writeFileSync(idxPath, idx, 'utf8');
   }
   cfg.hasAdmin = true;
   cfg.adminRegistryFile = 'includes/admin-registry.php';
@@ -1044,6 +1183,7 @@ async function createNewPlugin() {
   if (hasFrontend) {
     writeText(path.join(targetDir, 'includes/registry.php'), tplRegistry(prefix));
     if (hasRouting) writeText(path.join(targetDir, 'includes/routing.php'), tplRouting(prefix));
+    writeText(path.join(targetDir, 'frontend/frontend-main.php'), `<?php\nif (!defined('ABSPATH')) {\n    exit;\n}\n// Global frontend hooks, shortcodes, or shared filters.\n`);
     writeText(path.join(targetDir, 'assets/global.css'), tplGlobalCss(prefix));
     writeText(path.join(targetDir, 'assets/global.js'), `(function () { 'use strict'; })();\n`);
     writeText(path.join(targetDir, 'frontend/components/header/header.php'), `<?php if (!defined('ABSPATH')) exit; ?>\n<header class="${prefix}-header"><div class="${prefix}-inner">${name}</div></header>\n`);
@@ -1056,7 +1196,11 @@ async function createNewPlugin() {
 
   if (hasAdmin) {
     writeText(path.join(targetDir, 'includes/admin-registry.php'), tplAdminRegistry(prefix, name, slug));
-    writeText(path.join(targetDir, 'admin/templates/dashboard/dashboard.php'), `<?php if (!defined('ABSPATH')) exit; ?>\n<div class="wrap ${prefix}-admin-wrap"><h1>${name} Dashboard</h1></div>\n`);
+    writeText(path.join(targetDir, 'admin/admin-main.php'), `<?php\nif (!defined('ABSPATH')) {\n    exit;\n}\n// Global admin hooks, notices, or settings registration.\n`);
+    writeText(path.join(targetDir, 'admin/components/card/card.php'), `<?php if (!defined('ABSPATH')) exit; $title = $args['title'] ?? 'Card Title'; $body = $args['body'] ?? ''; ?>\n<div class="${prefix}-adm-card"><h3><?php echo esc_html($title); ?></h3><p><?php echo esc_html($body); ?></p></div>\n`);
+    writeText(path.join(targetDir, 'admin/components/card/card.css'), `.${prefix}-adm-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1.25rem; margin-top: 1rem; }\n`);
+    writeText(path.join(targetDir, 'admin/components/card/card.js'), `(function () { 'use strict'; })();\n`);
+    writeText(path.join(targetDir, 'admin/templates/dashboard/dashboard.php'), `<?php if (!defined('ABSPATH')) exit; $Card = ${prefix}_admin_import('card'); ?>\n<div class="wrap ${prefix}-admin-wrap"><h1>${name} Dashboard</h1><?php $Card(array('title' => 'Overview', 'body' => 'Admin module ready.')); ?></div>\n`);
     writeText(path.join(targetDir, 'admin/templates/dashboard/dashboard.css'), `.${prefix}-admin-wrap { padding: 1.5rem; }\n`);
     writeText(path.join(targetDir, 'admin/templates/dashboard/dashboard.js'), `(function () { 'use strict'; })();\n`);
   }

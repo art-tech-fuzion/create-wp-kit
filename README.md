@@ -1,4 +1,4 @@
-# create-wp-kit -V1.1.0
+# create-wp-kit - V1.2.0
 
 > **A React / Next.js-style modular WordPress plugin generator and Node.js production bundler.**  
 > Write clean, component-based `.php`, `.css`, and `.js` files in development — ship per-page `1 CSS + 1 JS` bundles, `manifest.json`, and comment-stripped PHP in production.
@@ -124,19 +124,43 @@ mystore-ecom/
 ├── includes/
 │   ├── loader.php            # Core engine: mystore_import(), Dev vs Prod manifest loader
 │   ├── registry.php          # (Frontend) Templates, globals, libraries & components
-│   ├── admin-registry.php    # (Admin) Admin menu pages & asset enqueueing
+│   ├── admin-registry.php    # (Admin) Menu pages, globals & reusable admin components
 │   ├── routing.php           # (Optional) Custom URL rewrite rules example
 │   └── helpers/
 │       └── common-helper.php # Core utilities & WP_DEBUG error logger
 ├── assets/
-│   ├── global.css            # Global CSS variables & typography tokens
+│   ├── global.css            # Global CSS variables, base reset & .mystore-inner layout
 │   └── global.js             # Global frontend scripts
 ├── frontend/
+│   ├── frontend-main.php     # Frontend bootstrap (global hooks, shortcodes, filters)
 │   ├── templates/homepage/   # Sample template (.php, .css, .js)
 │   └── components/header/    # Sample component (.php, .css, .js)
 └── admin/
-    └── templates/dashboard/  # Sample admin page (.php, .css, .js)
+    ├── admin-main.php        # Admin bootstrap (global admin hooks, settings, notices)
+    ├── templates/dashboard/  # Sample admin page (.php, .css, .js)
+    └── components/card/      # Sample admin component (.php, .css, .js)
 ```
+
+---
+
+## Every File & Folder Explained (A to Z)
+
+| File / Folder | What It Does & When to Edit |
+|---|---|
+| **`index.php`** | WordPress plugin header, constants (`MYSTORE_PLUGIN_DIR`, `MYSTORE_PLUGIN_URL`), optional activation/deactivation hooks, and loads `includes/` + `frontend-main.php` / `admin-main.php`. |
+| **`package.json`** | Holds `"build": "node build.js"` and `terser` devDependency. Run `npm install` once. |
+| **`plugin.config.json`** | Build settings: plugin slug, prefix, `bundleDir`, `outputZip`, and `excludeDirs` / `excludeFiles`. |
+| **`build.js`** | Production bundler: reads `registry.php`, merges & minifies per-template `1 CSS + 1 JS`, rewrites CSS `url(...)`, generates `manifest.json`, strips PHP comments, injects security `index.php`, and creates `.zip`. |
+| **`includes/loader.php`** | Framework engine: `mystore_import()`, template dropdown registration, and automatic Dev vs Production (`manifest.json`) switching. **No edits needed.** |
+| **`includes/registry.php`** | Frontend map with 3 sections: `'templates'` (pages), `'globals'` (global CSS/JS & conditional libs), `'items'` (helpers & UI components). |
+| **`includes/admin-registry.php`** | Admin map with 3 sections: `'pages'` (WP menu pages), `'globals'`, and `'components'` (`mystore_admin_import()`). |
+| **`includes/routing.php`** | *(Optional)* Custom URL rewrite rules and route-to-template mapping. |
+| **`includes/helpers/common-helper.php`** | Shared PHP helpers and `WP_DEBUG`-aware error logger (`mystore_report_error()`). |
+| **`assets/global.css` & `global.js`** | Design tokens (`:root`), base reset, `.mystore-inner` container, and global frontend JS. |
+| **`frontend/frontend-main.php`** | Global frontend WordPress hooks, shortcodes, or filters. |
+| **`frontend/templates/` & `components/`** | Modular frontend pages and reusable UI components (`.php`, `.css`, `.js`). |
+| **`admin/admin-main.php`** | Global admin WordPress hooks, notices, or settings registration. |
+| **`admin/templates/` & `components/`** | Admin dashboard pages and reusable admin UI components (`.php`, `.css`, `.js`). |
 
 > During `npm run build`, `build.js` automatically injects a security `index.php` (`// Silence is golden.`) into every folder inside the production `.zip` to prevent directory browsing.
 
