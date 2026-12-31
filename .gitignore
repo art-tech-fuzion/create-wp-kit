@@ -1,0 +1,24 @@
+# OS Files (macOS & Windows)
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+desktop.ini
+
+# Editor & IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Dependencies & Logs
+node_modules/
+npm-debug.log*
+*.log
+
+# Generated Test / Build Artifacts
+*.zip
+*.tgz

@@ -1,0 +1,24 @@
+{
+  "name": "create-wp-kit",
+  "version": "1.0.0",
+  "description": "React/Next.js-style modular WordPress plugin generator and Node.js production bundler",
+  "bin": {
+    "create-wp-kit": "./bin/cli.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/art-tech-fuzion/create-wp-kit.git"
+  },
+  "keywords": [
+    "wordpress",
+    "plugin",
+    "bundler",
+    "cli",
+    "modular"
+  ],
+  "author": "Art Tech Fuzion",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
