@@ -530,6 +530,13 @@ function ${prefix}_get_bundle_manifest()
 function ${prefix}_resolve_active_bundle_key()
 {
     static $resolved = null;
+    if (is_admin()) {
+        return '';
+    }
+    global $wp_query;
+    if (!($wp_query instanceof WP_Query)) {
+        return '';
+    }
     if (null !== $resolved) {
         return $resolved;
     }
@@ -682,11 +689,14 @@ add_action('wp_enqueue_scripts', '${prefix}_enqueue_plugin_assets');
 
 function ${prefix}_enqueue_imported_item($key, $items, &$visited)
 {
-    if (isset($visited[$key]) || !isset($items[$key]) || ${prefix}_is_bundle_mode()) {
+    if (isset($visited[$key]) || !isset($items[$key])) {
         return;
     }
     $visited[$key] = true;
     $item          = $items[$key];
+    if (is_admin() || (empty($item['css']) && empty($item['js'])) || ${prefix}_is_bundle_mode()) {
+        return;
+    }
     if (!empty($item['css']) && file_exists(${upper}_PLUGIN_DIR . $item['css'])) {
         wp_enqueue_style('${prefix}-' . sanitize_key($key), ${upper}_PLUGIN_URL . $item['css'], array('${prefix}-global-site_core'), filemtime(${upper}_PLUGIN_DIR . $item['css']));
     }
