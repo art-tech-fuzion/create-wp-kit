@@ -14,8 +14,6 @@ const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
 
-const SILENCE_PHP = "<?php\n// Silence is golden.\n";
-
 const GITIGNORE_TPL = `# OS & Editor
 .DS_Store
 Thumbs.db
@@ -47,16 +45,96 @@ function writeText(filePath, content) {
   fs.writeFileSync(filePath, content, 'utf8');
 }
 
-function addSilenceIndexes(rootDir) {
-  for (const entry of fs.readdirSync(rootDir, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const subDir = path.join(rootDir, entry.name);
-    const idx = path.join(subDir, 'index.php');
-    if (!fs.existsSync(idx)) {
-      fs.writeFileSync(idx, SILENCE_PHP, 'utf8');
-    }
-    addSilenceIndexes(subDir);
-  }
+function tplGlobalCss(prefix) {
+  return `/* ============================================================================
+ * 1. DESIGN TOKENS
+ * ============================================================================ */
+:root {
+  --${prefix}-primary: #171717;
+  --${prefix}-secondary: #ffffff;
+  --${prefix}-accent: #e08e00;
+  --${prefix}-border: #e2e8f0;
+  --${prefix}-light: #f7f7f7;
+}
+
+/* ============================================================================
+ * 2. BASE RESET
+ * ============================================================================ */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+  outline: 0;
+}
+
+html {
+  font-size: 10px;
+  scroll-behavior: smooth;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font-family: inherit;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+svg:not([width]):not([height]) {
+  width: 1em;
+  height: 1em;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+/* ============================================================================
+ * 3. LAYOUT CONTAINER & SHELL
+ * ============================================================================ */
+.${prefix}-inner {
+  width: clamp(280px, 95%, 1500px);
+  position: relative;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+body.${prefix}-body {
+  background-color: var(--${prefix}-secondary);
+  color: var(--${prefix}-primary);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  width: 100%;
+}
+
+.${prefix}-wrapper {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  position: relative;
+  width: 100%;
+}
+
+.${prefix}-main-content {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+`;
 }
 
 function tplPackageJson(slug, version, author) {
@@ -852,6 +930,18 @@ function main() {
     }
   }
 
+  // Inject security index.php into every staged directory for the production zip
+  const silencePhp = "<?php\\n// Silence is golden.\\n";
+  (function injectSilence(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const sub = path.join(dir, entry.name);
+      const idx = path.join(sub, 'index.php');
+      if (!fs.existsSync(idx)) fs.writeFileSync(idx, silencePhp, 'utf8');
+      injectSilence(sub);
+    }
+  })(stageDir);
+
   execFileSync('zip', ['-r', '-9', outZip, slug], { cwd: stageParent, stdio: 'ignore' });
   fs.rmSync(stageDir, { recursive: true, force: true });
   console.log(\`Built \${outZip} (\${(fs.statSync(outZip).size / (1024 * 1024)).toFixed(2)} MB) | Template Bundles: \${bundleCount} | PHP: \${phpCount} | CSS: \${cssCount} | JS: \${jsCount}\`);
@@ -891,7 +981,6 @@ function addAdminModule(targetDir) {
   cfg.hasAdmin = true;
   cfg.adminRegistryFile = 'includes/admin-registry.php';
   fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2) + '\n', 'utf8');
-  addSilenceIndexes(targetDir);
   console.log(`Added Admin module cleanly to ${targetDir}`);
 }
 
@@ -955,12 +1044,12 @@ async function createNewPlugin() {
   if (hasFrontend) {
     writeText(path.join(targetDir, 'includes/registry.php'), tplRegistry(prefix));
     if (hasRouting) writeText(path.join(targetDir, 'includes/routing.php'), tplRouting(prefix));
-    writeText(path.join(targetDir, 'assets/global.css'), `:root {\n  --${prefix}-primary: #171717;\n  --${prefix}-secondary: #ffffff;\n}\n`);
+    writeText(path.join(targetDir, 'assets/global.css'), tplGlobalCss(prefix));
     writeText(path.join(targetDir, 'assets/global.js'), `(function () { 'use strict'; })();\n`);
-    writeText(path.join(targetDir, 'frontend/components/header/header.php'), `<?php if (!defined('ABSPATH')) exit; ?>\n<header class="${prefix}-header">${name}</header>\n`);
-    writeText(path.join(targetDir, 'frontend/components/header/header.css'), `.${prefix}-header { padding: 1rem; }\n`);
+    writeText(path.join(targetDir, 'frontend/components/header/header.php'), `<?php if (!defined('ABSPATH')) exit; ?>\n<header class="${prefix}-header"><div class="${prefix}-inner">${name}</div></header>\n`);
+    writeText(path.join(targetDir, 'frontend/components/header/header.css'), `.${prefix}-header { width: 100%; padding: 1.4rem 0; }\n`);
     writeText(path.join(targetDir, 'frontend/components/header/header.js'), `(function () { 'use strict'; })();\n`);
-    writeText(path.join(targetDir, 'frontend/templates/homepage/homepage.php'), `<?php if (!defined('ABSPATH')) exit; $Header = ${prefix}_import('registry/header'); ?>\n<!DOCTYPE html><html><head><?php wp_head(); ?></head><body><?php $Header(); ?><main class="${prefix}-main"></main><?php wp_footer(); ?></body></html>\n`);
+    writeText(path.join(targetDir, 'frontend/templates/homepage/homepage.php'), `<?php if (!defined('ABSPATH')) exit; $Header = ${prefix}_import('registry/header'); ?>\n<!DOCTYPE html><html <?php language_attributes(); ?>><head><meta charset="<?php bloginfo('charset'); ?>"><meta name="viewport" content="width=device-width, initial-scale=1.0"><?php wp_head(); ?></head><body <?php body_class('${prefix}-body'); ?>><?php $Header(); ?><main class="${prefix}-main-content"><div class="${prefix}-wrapper"></div></main><?php wp_footer(); ?></body></html>\n`);
     writeText(path.join(targetDir, 'frontend/templates/homepage/homepage.css'), `.${prefix}-main { min-height: 60vh; }\n`);
     writeText(path.join(targetDir, 'frontend/templates/homepage/homepage.js'), `(function () { 'use strict'; })();\n`);
   }
@@ -972,7 +1061,6 @@ async function createNewPlugin() {
     writeText(path.join(targetDir, 'admin/templates/dashboard/dashboard.js'), `(function () { 'use strict'; })();\n`);
   }
 
-  addSilenceIndexes(targetDir);
   console.log(`\nCreated modular WordPress plugin at: ${targetDir}`);
   console.log(`Run \`cd ${targetDir} && npm install && npm run build\` to build ${slug}.zip!\n`);
 }

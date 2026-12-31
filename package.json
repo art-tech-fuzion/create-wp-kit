@@ -5,6 +5,10 @@
   "bin": {
     "create-wp-kit": "./bin/cli.js"
   },
+  "files": [
+    "bin/",
+    "README.md"
+  ],
   "repository": {
     "type": "git",
     "url": "https://github.com/art-tech-fuzion/create-wp-kit.git"

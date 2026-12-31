@@ -1,4 +1,4 @@
-# create-wp-kit - V1.0.0
+# create-wp-kit -V1.1.0
 
 > **A React / Next.js-style modular WordPress plugin generator and Node.js production bundler.**  
 > Write clean, component-based `.php`, `.css`, and `.js` files in development — ship per-page `1 CSS + 1 JS` bundles, `manifest.json`, and comment-stripped PHP in production.
@@ -138,7 +138,7 @@ mystore-ecom/
     └── templates/dashboard/  # Sample admin page (.php, .css, .js)
 ```
 
-> Every generated directory includes a security `index.php` (`// Silence is golden.`) to prevent direct directory browsing.
+> During `npm run build`, `build.js` automatically injects a security `index.php` (`// Silence is golden.`) into every folder inside the production `.zip` to prevent directory browsing.
 
 ---
 
