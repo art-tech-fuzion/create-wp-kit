@@ -45,9 +45,9 @@ function writeText(filePath, content) {
   fs.writeFileSync(filePath, content, 'utf8');
 }
 
-function tplGlobalCss(prefix) {
+function tplFrontendGlobalCss(prefix) {
   return `/* ============================================================================
- * 1. DESIGN TOKENS
+ * 1. FRONTEND DESIGN TOKENS
  * ============================================================================ */
 :root {
   --${prefix}-primary: #171717;
@@ -58,7 +58,7 @@ function tplGlobalCss(prefix) {
 }
 
 /* ============================================================================
- * 2. BASE RESET
+ * 2. FRONTEND BASE RESET (Zero-Specificity :where() Guards)
  * ============================================================================ */
 *,
 *::before,
@@ -75,25 +75,25 @@ html {
   scroll-behavior: smooth;
 }
 
-img {
+:where(img) {
   max-width: 100%;
   height: auto;
   display: block;
 }
 
-a {
+:where(a) {
   color: inherit;
   text-decoration: none;
 }
 
-button {
+:where(button) {
   font-family: inherit;
   border: none;
   background: none;
   cursor: pointer;
 }
 
-svg:not([width]):not([height]) {
+:where(svg:not([width]):not([height])) {
   width: 1em;
   height: 1em;
   display: inline-block;
@@ -133,6 +133,35 @@ body.${prefix}-body {
   flex-direction: column;
   align-items: center;
   width: 100%;
+}
+`;
+}
+
+function tplAdminGlobalCss(prefix) {
+  return `/* ============================================================================
+ * 1. ADMIN DESIGN TOKENS
+ * ============================================================================ */
+:root {
+  --${prefix}-admin-primary: #0a0a0a;
+  --${prefix}-admin-secondary: #ffffff;
+  --${prefix}-admin-accent: #e08e00;
+  --${prefix}-admin-border: #e2e8f0;
+  --${prefix}-admin-light: #f7f7f7;
+}
+
+/* ============================================================================
+ * 2. SHARED ADMIN SHELL LAYOUT
+ * ============================================================================ */
+.${prefix}-admin-wrap,
+.${prefix}-admin-wrap *,
+.${prefix}-admin-wrap *::before,
+.${prefix}-admin-wrap *::after {
+  box-sizing: border-box;
+}
+
+.${prefix}-admin-wrap {
+  margin: 1.25rem 1.25rem 1.25rem 0.125rem;
+  color: var(--${prefix}-admin-primary);
 }
 `;
 }
@@ -285,8 +314,8 @@ function ${prefix}_get_registry()
          * ==================================================================== */
         'globals' => array(
             'site_core' => array(
-                'css' => 'assets/global.css',
-                'js'  => 'assets/global.js',
+                'css' => 'assets/frontend/global.css',
+                'js'  => 'assets/frontend/global.js',
             ),
         ),
 
@@ -356,8 +385,8 @@ function ${prefix}_get_admin_registry()
          * ==================================================================== */
         'globals' => array(
             'admin_core' => array(
-                'css' => 'assets/global.css',
-                'js'  => 'assets/global.js',
+                'css' => 'assets/admin/global.css',
+                'js'  => 'assets/admin/global.js',
             ),
         ),
 
@@ -905,7 +934,8 @@ Built with **create-wp-kit** (Modular WordPress Architecture + Node.js Bundler).
 | \`includes/admin-registry.php\` | Admin map: \`pages\` (WP menu pages), \`globals\`, and \`components\` (\`${prefix}_admin_import()\`). |
 | \`includes/routing.php\` | Optional custom URL rewrite rules and route-to-template mapping. |
 | \`includes/helpers/common-helper.php\` | Shared PHP helpers and \`WP_DEBUG\`-aware error logger (\`${prefix}_report_error()\`). |
-| \`assets/global.css\` & \`global.js\` | Design tokens (\`:root\`), base CSS reset, layout container (\`.${prefix}-inner\`), and global JS. |
+| \`assets/frontend/global.css\` & \`global.js\` | Frontend design tokens (\`:root\`), zero-specificity reset, layout container (\`.${prefix}-inner\`), and global frontend JS. |
+| \`assets/admin/global.css\` & \`global.js\` | Admin design tokens (\`:root\`), admin wrapper styles, and global admin JS. |
 | \`frontend/frontend-main.php\` | Frontend bootstrap file for global hooks, shortcodes, or storefront filters. |
 | \`frontend/templates/\` | Full frontend page templates (each with \`.php\`, \`.css\`, \`.js\`). |
 | \`frontend/components/\` | Reusable frontend components imported via \`${prefix}_import('registry/key')\`. |
@@ -1263,6 +1293,8 @@ function addAdminModule(targetDir) {
   const { prefix, name, slug } = cfg;
   const upper = prefix.toUpperCase();
   writeText(path.join(targetDir, 'includes/admin-registry.php'), tplAdminRegistry(prefix, name, slug));
+  writeText(path.join(targetDir, 'assets/admin/global.css'), tplAdminGlobalCss(prefix));
+  writeText(path.join(targetDir, 'assets/admin/global.js'), `(function () { 'use strict'; })();\n`);
   writeText(path.join(targetDir, 'admin/admin-main.php'), `<?php\nif (!defined('ABSPATH')) {\n    exit;\n}\n// Global admin hooks, notices, or settings registration.\n`);
   writeText(path.join(targetDir, 'admin/components/card/card.php'), `<?php if (!defined('ABSPATH')) exit; $title = $args['title'] ?? 'Card Title'; $body = $args['body'] ?? ''; ?>\n<div class="${prefix}-adm-card"><h3><?php echo esc_html($title); ?></h3><p><?php echo esc_html($body); ?></p></div>\n`);
   writeText(path.join(targetDir, 'admin/components/card/card.css'), `.${prefix}-adm-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1.25rem; margin-top: 1rem; }\n`);
@@ -1351,8 +1383,8 @@ async function createNewPlugin() {
     writeText(path.join(targetDir, 'includes/registry.php'), tplRegistry(prefix));
     if (hasRouting) writeText(path.join(targetDir, 'includes/routing.php'), tplRouting(prefix));
     writeText(path.join(targetDir, 'frontend/frontend-main.php'), `<?php\nif (!defined('ABSPATH')) {\n    exit;\n}\n// Global frontend hooks, shortcodes, or shared filters.\n`);
-    writeText(path.join(targetDir, 'assets/global.css'), tplGlobalCss(prefix));
-    writeText(path.join(targetDir, 'assets/global.js'), `(function () { 'use strict'; })();\n`);
+    writeText(path.join(targetDir, 'assets/frontend/global.css'), tplFrontendGlobalCss(prefix));
+    writeText(path.join(targetDir, 'assets/frontend/global.js'), `(function () { 'use strict'; })();\n`);
     writeText(path.join(targetDir, 'frontend/components/header/header.php'), `<?php if (!defined('ABSPATH')) exit; ?>\n<header class="${prefix}-header"><div class="${prefix}-inner">${name}</div></header>\n`);
     writeText(path.join(targetDir, 'frontend/components/header/header.css'), `.${prefix}-header { width: 100%; padding: 1.4rem 0; }\n`);
     writeText(path.join(targetDir, 'frontend/components/header/header.js'), `(function () { 'use strict'; })();\n`);
@@ -1363,6 +1395,8 @@ async function createNewPlugin() {
 
   if (hasAdmin) {
     writeText(path.join(targetDir, 'includes/admin-registry.php'), tplAdminRegistry(prefix, name, slug));
+    writeText(path.join(targetDir, 'assets/admin/global.css'), tplAdminGlobalCss(prefix));
+    writeText(path.join(targetDir, 'assets/admin/global.js'), `(function () { 'use strict'; })();\n`);
     writeText(path.join(targetDir, 'admin/admin-main.php'), `<?php\nif (!defined('ABSPATH')) {\n    exit;\n}\n// Global admin hooks, notices, or settings registration.\n`);
     writeText(path.join(targetDir, 'admin/components/card/card.php'), `<?php if (!defined('ABSPATH')) exit; $title = $args['title'] ?? 'Card Title'; $body = $args['body'] ?? ''; ?>\n<div class="${prefix}-adm-card"><h3><?php echo esc_html($title); ?></h3><p><?php echo esc_html($body); ?></p></div>\n`);
     writeText(path.join(targetDir, 'admin/components/card/card.css'), `.${prefix}-adm-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1.25rem; margin-top: 1rem; }\n`);

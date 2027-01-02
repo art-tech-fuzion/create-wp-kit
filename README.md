@@ -1,4 +1,4 @@
-# create-wp-kit - V1.3.0
+# create-wp-kit
 
 > **A React / Next.js-style modular WordPress plugin generator and Node.js production bundler.**  
 > Write clean, component-based `.php`, `.css`, and `.js` files in development — ship per-page `1 CSS + 1 JS` bundles, `manifest.json`, and comment-stripped PHP in production.
@@ -124,8 +124,8 @@ mystore-ecom/
 │   └── helpers/
 │       └── common-helper.php # Core utilities & WP_DEBUG error logger
 ├── assets/
-│   ├── global.css            # Global CSS variables, base reset & .mystore-inner layout
-│   └── global.js             # Global frontend scripts
+│   ├── frontend/             # Frontend global.css & global.js
+│   └── admin/                # Admin global.css & global.js
 ├── frontend/
 │   ├── frontend-main.php     # Frontend bootstrap (global hooks, shortcodes, filters)
 │   ├── templates/homepage/   # Sample template (.php, .css, .js)
@@ -153,7 +153,8 @@ mystore-ecom/
 | **`includes/admin-registry.php`** | Admin map with 3 sections: `'pages'` (WP menu pages), `'globals'`, and `'components'` (`mystore_admin_import()`). |
 | **`includes/routing.php`** | *(Optional)* Custom URL rewrite rules and route-to-template mapping. |
 | **`includes/helpers/common-helper.php`** | Shared PHP helpers and `WP_DEBUG`-aware error logger (`mystore_report_error()`). |
-| **`assets/global.css` & `global.js`** | Design tokens (`:root`), base reset, `.mystore-inner` container, and global frontend JS. |
+| **`assets/frontend/global.css` & `global.js`** | Frontend design tokens (`:root`), zero-specificity reset, `.mystore-inner` container, and global frontend JS. |
+| **`assets/admin/global.css` & `global.js`** | Admin design tokens (`:root`), admin shell layout, and global admin JS. |
 | **`frontend/frontend-main.php`** | Global frontend WordPress hooks, shortcodes, or filters. |
 | **`frontend/templates/` & `components/`** | Modular frontend pages and reusable UI components (`.php`, `.css`, `.js`). |
 | **`admin/admin-main.php`** | Global admin WordPress hooks, notices, or settings registration. |
